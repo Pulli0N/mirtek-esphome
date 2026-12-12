@@ -1,0 +1,181 @@
+substitutions:
+  name: mirtek-gw
+  friendly_name: "Mirtek"
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  min_version: "2024.6.0"
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+  level: INFO
+  baud_rate: 115200
+
+api:
+  encryption:
+    key: !secret api_key
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  power_save_mode: light
+  output_power: 10dB
+  ap:
+    ssid: "${name} fallback"
+    password: "12345678"
+
+captive_portal:
+
+web_server:
+  port: 80
+
+external_components:
+  - source:
+      type: local
+      path: components
+    components: [mirtek]
+
+spi:
+  clk_pin: GPIO18
+  miso_pin: GPIO19
+  mosi_pin: GPIO23
+
+mirtek:
+  id: mirtek_gw
+  cs_pin: GPIO5
+  gdo0_pin: GPIO22
+  meter_address: !secret mirtek_sn
+  update_interval: 300s
+  poll_gap: 1000ms
+  retries: 2
+
+  # ----- показания -----
+  total_energy:
+    name: "Сумма"
+  tariff1:
+    name: "Тариф 1"
+  tariff2:
+    name: "Тариф 2"
+
+  # ----- мгновенные значения -----
+  active_power:
+    name: "Активная мощность"
+  reactive_power:
+    name: "Реактивная мощность"
+  frequency:
+    name: "Частота"
+  cos_phi:
+    name: "Cos φ"
+
+  voltage_l1:
+    name: "Напряжение L1"
+  voltage_l2:
+    name: "Напряжение L2"
+  voltage_l3:
+    name: "Напряжение L3"
+
+  current_l1:
+    name: "Ток L1"
+  current_l2:
+    name: "Ток L2"
+  current_l3:
+    name: "Ток L3"
+
+  # ----- по фазам -----
+  phase_power_l1:
+    name: "Мощность L1"
+  phase_power_l2:
+    name: "Мощность L2"
+  phase_power_l3:
+    name: "Мощность L3"
+
+  phase_reactive_power_l1:
+    name: "Реактивная мощность L1"
+  phase_reactive_power_l2:
+    name: "Реактивная мощность L2"
+  phase_reactive_power_l3:
+    name: "Реактивная мощность L3"
+
+  phase_cos_l1:
+    name: "Cos φ L1"
+  phase_cos_l2:
+    name: "Cos φ L2"
+  phase_cos_l3:
+    name: "Cos φ L3"
+
+  meter_temperature:
+    name: "Температура счётчика"
+
+  # ----- диагностика радио -----
+  rssi:
+    name: "RSSI"
+    entity_category: diagnostic
+  lqi:
+    name: "LQI"
+    entity_category: diagnostic
+
+  # ----- текст -----
+  meter_time:
+    name: "Время счётчика"
+    entity_category: diagnostic
+  meter_role:
+    name: "Тип счётчика"
+    entity_category: diagnostic
+  last_error:
+    name: "Последняя ошибка"
+    entity_category: diagnostic
+  relay_state:
+    name: "Реле"
+    entity_category: diagnostic
+  seal_state:
+    name: "Пломбы"
+    entity_category: diagnostic
+
+  # ----- связь -----
+  meter_online:
+    name: "Связь со счётчиком"
+
+  # ----- GetInfo 0x30 -----
+  board_id:
+    name: "Board ID"
+    entity_category: diagnostic
+  group:
+    name: "Group"
+    entity_category: diagnostic
+  uptime:
+    name: "Uptime"
+    entity_category: diagnostic
+  sleep_time:
+    name: "Sleep time"
+    entity_category: diagnostic
+  battery_voltage:
+    name: "Battery voltage"
+    entity_category: diagnostic
+  firmware_version:
+    name: "Firmware version"
+    entity_category: diagnostic
+  firmware_crc:
+    name: "Firmware CRC"
+    entity_category: diagnostic
+  uart_modules:
+    name: "UART modules"
+    entity_category: diagnostic
+  is_100a:
+    name: "100A"
+    entity_category: diagnostic
+
+button:
+  - platform: template
+    name: "Опросить счётчик"
+    icon: mdi:refresh
+    on_press:
+      - lambda: id(mirtek_gw).request_poll();
