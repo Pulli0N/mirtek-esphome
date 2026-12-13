@@ -188,6 +188,8 @@ class MirtekComponent : public PollingComponent,
   GPIOPin *gdo0_pin_{nullptr};
   uint32_t poll_gap_{1000};
   uint8_t retries_{2};
+  uint8_t scan_ch_{20};      // текущий канал при автопоиске
+  bool scan_locked_{false}; // канал найден — сканирование остановлено
 
   bool radio_ok_{false};
   uint8_t cc1101_version_{0};

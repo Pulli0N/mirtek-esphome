@@ -12,7 +12,7 @@ namespace mirtek {
 static const char *const TAG = "mirtek";
 
 static const uint8_t RF_SETTINGS[] = {
-    0x0D, 0x2E, 0x06, 0x4F, 0xD3, 0x91, 0x3C, 0x00, 0x41, 0x00, 0x16, 0x0F,
+    0x0D, 0x2E, 0x06, 0x4F, 0xD3, 0x91, 0x3C, 0x00, 0x41, 0x00, 0x14, 0x0F,
     0x00, 0x10, 0x8B, 0x54, 0xD9, 0x83, 0x13, 0xD2, 0xAA, 0x31, 0x07, 0x0C,
     0x08, 0x16, 0x6C, 0x03, 0x40, 0x91, 0x87, 0x6B, 0xF8, 0x56, 0x10, 0xE9,
     0x2A, 0x00, 0x1F, 0x41, 0x00, 0x59, 0x59, 0x3F, 0x81, 0x35, 0x09,
@@ -277,7 +277,7 @@ uint8_t MirtekComponent::build_request_(uint8_t cmd, const uint8_t *data, uint8_
   raw[n++] = 0x00;
   raw[n++] = (uint8_t) (this->meter_address_ & 0xFF);
   raw[n++] = (uint8_t) (this->meter_address_ >> 8);
-  raw[n++] = 0xFF;
+  raw[n++] = 0xFE;   /* адрес мастера — как у родного пульта */
   raw[n++] = 0xFF;
   raw[n++] = cmd;
   raw[n++] = 0x00;
@@ -479,7 +479,7 @@ bool MirtekComponent::ask_(uint8_t cmd, const uint8_t *data, uint8_t data_len, P
     ESP_LOGW(TAG, "CMD 0x%02X: %s (попытка %u/%u)", cmd, rx_text_(result), attempt + 1, this->retries_);
 
     if (attempt + 1 < this->retries_)
-      delay(this->poll_gap_ + 500);
+      delay(200);
   }
 
   if (this->poll_gap_ > 0)
@@ -488,11 +488,12 @@ bool MirtekComponent::ask_(uint8_t cmd, const uint8_t *data, uint8_t data_len, P
 }
 
 void MirtekComponent::wake_meter_() {
-  for (uint8_t i = 0; i < 3; i++) {
+  /* как родной пульт: частые повторы, пока счётчик не проснётся */
+  for (uint8_t i = 0; i < 10; i++) {
     uint8_t tx[96];
     uint8_t n = this->build_request_(0x01, nullptr, 0, tx);
     this->radio_send_(tx, n);
-    delay(400);
+    delay(200);
   }
 }
 
@@ -871,7 +872,21 @@ void MirtekComponent::task_loop_() {
   while (true) {
     if (this->poll_requested_.exchange(false)) {
       PollResult result;
+
+      /* автопоиск канала: пока не найден — перебираем CHANNR */
+      if (!this->scan_locked_)
+        this->write_reg_(0x0A, this->scan_ch_);
+
       this->do_poll_(result);
+
+      if (!this->scan_locked_) {
+        if (result.online) {
+          this->scan_locked_ = true;
+          ESP_LOGI(TAG, "канал найден: %u", this->scan_ch_);
+        } else {
+          this->scan_ch_++;
+        }
+      }
       if (this->queue_ != nullptr)
         xQueueOverwrite(this->queue_, &result);
     }
