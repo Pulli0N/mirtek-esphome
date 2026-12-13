@@ -889,6 +889,10 @@ void MirtekComponent::task_loop_() {
       }
       if (this->queue_ != nullptr)
         xQueueOverwrite(this->queue_, &result);
+
+      /* пока канал не найден — не ждём интервала, идём по каналам подряд */
+      if (!this->scan_locked_)
+        this->poll_requested_ = true;
     }
     vTaskDelay(pdMS_TO_TICKS(50));
   }
