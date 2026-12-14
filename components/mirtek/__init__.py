@@ -249,6 +249,12 @@ SENSOR_DEFS = {
         state_class=STATE_CLASS_MEASUREMENT,
         icon="mdi:battery",
     ),
+    "channel": dict(
+        unit_of_measurement=UNIT_EMPTY,
+        accuracy_decimals=0,
+        state_class=STATE_CLASS_MEASUREMENT,
+        icon="mdi:radio-tower",
+    ),
 }
 
 TEXT_SENSORS = [
@@ -268,7 +274,7 @@ CONFIG_SCHEMA = cv.Schema(
         cv.Required(CONF_GDO0_PIN): pins.gpio_input_pin_schema,
         cv.Required(CONF_METER_ADDRESS): cv.int_range(min=1, max=65000),
         cv.Optional(CONF_POLL_GAP, default="1000ms"): cv.positive_time_period_milliseconds,
-        cv.Optional(CONF_RETRIES, default=2): cv.int_range(min=1, max=5),
+        cv.Optional(CONF_RETRIES, default=3): cv.int_range(min=1, max=5),
         **{cv.Optional(key): sensor.sensor_schema(**cfg) for key, cfg in SENSOR_DEFS.items()},
         **{cv.Optional(key): text_sensor.text_sensor_schema() for key in TEXT_SENSORS},
         cv.Optional("meter_online"): binary_sensor.binary_sensor_schema(
@@ -362,6 +368,8 @@ async def to_code(config):
         cg.add(var.set_sleep_time(await sensor.new_sensor(config["sleep_time"])))
     if "battery_voltage" in config:
         cg.add(var.set_battery_voltage(await sensor.new_sensor(config["battery_voltage"])))
+    if "channel" in config:
+        cg.add(var.set_channel(await sensor.new_sensor(config["channel"])))
 
     if "meter_time" in config:
         cg.add(var.set_meter_time(await text_sensor.new_text_sensor(config["meter_time"])))

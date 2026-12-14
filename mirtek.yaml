@@ -55,8 +55,8 @@ mirtek:
   gdo0_pin: GPIO22
   meter_address: !secret mirtek_sn
   update_interval: 300s
-  poll_gap: 1000ms
-  retries: 2
+  poll_gap: 200ms
+  retries: 3
 
   # ----- показания -----
   total_energy:
@@ -121,6 +121,9 @@ mirtek:
     entity_category: diagnostic
   lqi:
     name: "LQI"
+    entity_category: diagnostic
+  channel:
+    name: "Канал (RF)"
     entity_category: diagnostic
 
   # ----- текст -----

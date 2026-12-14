@@ -4,6 +4,7 @@
 #include "esphome/core/gpio.h"
 #include "esphome/core/hal.h"
 #include "esphome/core/log.h"
+#include "esphome/core/preferences.h"
 
 #include "esphome/components/binary_sensor/binary_sensor.h"
 #include "esphome/components/sensor/sensor.h"
@@ -68,6 +69,7 @@ struct PollResult {
   int rssi{0};
   uint8_t lqi{0};
   uint32_t duration_ms{0};
+  uint8_t channel{20};
 };
 
 class MirtekComponent : public PollingComponent,
@@ -119,6 +121,7 @@ class MirtekComponent : public PollingComponent,
   MIRTEK_SENSOR_SETTER(uptime)
   MIRTEK_SENSOR_SETTER(sleep_time)
   MIRTEK_SENSOR_SETTER(battery_voltage)
+  MIRTEK_SENSOR_SETTER(channel)
 #undef MIRTEK_SENSOR_SETTER
 
   void set_meter_time(text_sensor::TextSensor *s) { this->meter_time_ = s; }
@@ -164,10 +167,13 @@ class MirtekComponent : public PollingComponent,
   void read_burst_(uint8_t addr, uint8_t *buf, uint8_t len);
 
   uint8_t build_request_(uint8_t cmd, const uint8_t *data, uint8_t data_len, uint8_t *out);
-  RxResult receive_response_(uint8_t expected_cmd, Packet &packet);
+  RxResult receive_response_(uint8_t expected_cmd, Packet &packet, uint32_t timeout_ms);
   RxResult query_(uint8_t cmd, const uint8_t *data, uint8_t data_len, Packet &packet);
   bool ask_(uint8_t cmd, const uint8_t *data, uint8_t data_len, Packet &packet);
   void wake_meter_();
+  bool probe_channel_();
+  void load_channel_();
+  void save_channel_();
 
   bool do_poll_(PollResult &result);
   void parse_datetime_(const Packet &packet, PollResult &result);
@@ -187,10 +193,12 @@ class MirtekComponent : public PollingComponent,
   uint16_t meter_address_{0};
   GPIOPin *gdo0_pin_{nullptr};
   uint32_t poll_gap_{1000};
-  uint8_t retries_{2};
+  uint8_t retries_{3};
+  uint32_t response_timeout_ms_{500};
   uint8_t scan_ch_{20};      // текущий канал при автопоиске
   uint8_t scan_idx_{3};      // позиция в таблице каналов (3 = канал 20)
   bool scan_locked_{false}; // канал найден — сканирование остановлено
+  ESPPreferenceObject channel_pref_;
 
   bool radio_ok_{false};
   uint8_t cc1101_version_{0};
@@ -232,6 +240,7 @@ class MirtekComponent : public PollingComponent,
   sensor::Sensor *uptime_{nullptr};
   sensor::Sensor *sleep_time_{nullptr};
   sensor::Sensor *battery_voltage_{nullptr};
+  sensor::Sensor *channel_{nullptr};
 
   text_sensor::TextSensor *meter_time_{nullptr};
   text_sensor::TextSensor *meter_role_{nullptr};

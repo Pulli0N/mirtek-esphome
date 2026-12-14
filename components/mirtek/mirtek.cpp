@@ -18,6 +18,19 @@ static const uint8_t RF_SETTINGS[] = {
     0x2A, 0x00, 0x1F, 0x41, 0x00, 0x59, 0x59, 0x3F, 0x81, 0x35, 0x09,
 };
 
+/* Каналы, на которых работает сеть Миртек: сетка пульта ±1 канал
+   (фильтр CC1101 шириной ~80 кГц захватывает соседний канал). */
+static const uint8_t SCAN_CH[] = {
+    12, 13, 14, 20, 21, 22, 27, 28, 29,
+    103, 104, 105, 115, 116, 117, 134, 135, 136,
+    149, 150, 151, 173, 174, 175, 189, 190, 191,
+    206, 207, 208, 228, 229, 230, 231, 232, 233,
+    235, 236, 237, 241, 242, 243, 245, 246, 247,
+};
+static const uint8_t SCAN_CH_COUNT = sizeof(SCAN_CH) / sizeof(SCAN_CH[0]);
+
+static const uint32_t PROBE_TIMEOUT_MS = 250;
+
 static uint8_t crc8(const uint8_t *data, size_t len) {
   uint8_t crc = 0;
   while (len--) {
@@ -98,6 +111,10 @@ void MirtekComponent::setup() {
 
   ESP_LOGI(TAG, "CC1101 OK, version=0x%02X", this->cc1101_version_);
 
+  this->load_channel_();
+  if (this->scan_locked_)
+    this->write_reg_(0x0A, this->scan_ch_);
+
   this->queue_ = xQueueCreate(1, sizeof(PollResult));
   if (this->queue_ == nullptr) {
     ESP_LOGE(TAG, "Не удалось создать очередь результатов");
@@ -133,6 +150,7 @@ void MirtekComponent::dump_config() {
   ESP_LOGCONFIG(TAG, "Mirtek:");
   ESP_LOGCONFIG(TAG, "  Адрес счётчика: %u", this->meter_address_);
   ESP_LOGCONFIG(TAG, "  Пауза между запросами: %u мс, повторов: %u", this->poll_gap_, this->retries_);
+  ESP_LOGCONFIG(TAG, "  Канал: %u (%s)", this->scan_ch_, this->scan_locked_ ? "из flash" : "поиск");
   ESP_LOGCONFIG(TAG, "  CC1101 version: 0x%02X", this->cc1101_version_);
 }
 
@@ -310,7 +328,8 @@ uint8_t MirtekComponent::build_request_(uint8_t cmd, const uint8_t *data, uint8_
   return m;
 }
 
-MirtekComponent::RxResult MirtekComponent::receive_response_(uint8_t expected_cmd, Packet &out) {
+MirtekComponent::RxResult MirtekComponent::receive_response_(uint8_t expected_cmd, Packet &out,
+                                                             uint32_t timeout_ms) {
   out.len = 0;
   out.crc_ok = false;
 
@@ -325,7 +344,7 @@ MirtekComponent::RxResult MirtekComponent::receive_response_(uint8_t expected_cm
   bool saw_foreign = false;
   int8_t prefix = -1;
 
-  while (millis() - t0 < 2000) {
+  while (millis() - t0 < timeout_ms) {
     if (!this->check_receive_()) {
       delay(2);
       continue;
@@ -460,7 +479,7 @@ MirtekComponent::RxResult MirtekComponent::query_(uint8_t cmd, const uint8_t *da
 
   log_hex("TX: ", tx, n);
   this->radio_send_(tx, n);
-  RxResult result = this->receive_response_(cmd, packet);
+  RxResult result = this->receive_response_(cmd, packet, this->response_timeout_ms_);
   if (packet.len > 0)
     log_hex("RX: ", packet.b, packet.len);
   return result;
@@ -479,7 +498,7 @@ bool MirtekComponent::ask_(uint8_t cmd, const uint8_t *data, uint8_t data_len, P
     ESP_LOGW(TAG, "CMD 0x%02X: %s (попытка %u/%u)", cmd, rx_text_(result), attempt + 1, this->retries_);
 
     if (attempt + 1 < this->retries_)
-      delay(200);
+      delay(this->poll_gap_ > 0 ? this->poll_gap_ : 200);
   }
 
   if (this->poll_gap_ > 0)
@@ -497,8 +516,46 @@ void MirtekComponent::wake_meter_() {
   }
 }
 
+bool MirtekComponent::probe_channel_() {
+  uint8_t tx[96];
+  uint8_t n = this->build_request_(0x01, nullptr, 0, tx);
+  this->radio_send_(tx, n);
+  Packet p;
+  RxResult r = this->receive_response_(0x01, p, PROBE_TIMEOUT_MS);
+  this->last_rx_error_ = r;
+  return r == RX_OK;
+}
+
+void MirtekComponent::load_channel_() {
+  this->channel_pref_ = global_preferences->make_preference<uint8_t>(fnv1_hash("mirtek_channel"), true);
+  uint8_t saved = 0;
+  if (!this->channel_pref_.load(&saved)) {
+    ESP_LOGI(TAG, "Сохранённого канала нет — будет автопоиск");
+    return;
+  }
+  for (uint8_t i = 0; i < SCAN_CH_COUNT; i++) {
+    if (SCAN_CH[i] == saved) {
+      this->scan_ch_ = saved;
+      this->scan_idx_ = i;
+      this->scan_locked_ = true;
+      ESP_LOGI(TAG, "Загружен сохранённый канал: %u", saved);
+      return;
+    }
+  }
+  ESP_LOGW(TAG, "Сохранённый канал %u не из сетки — игнорирую", saved);
+}
+
+void MirtekComponent::save_channel_() {
+  if (this->channel_pref_.save(&this->scan_ch_)) {
+    ESP_LOGI(TAG, "Канал %u сохранён во flash", this->scan_ch_);
+  } else {
+    ESP_LOGW(TAG, "Не удалось сохранить канал %u", this->scan_ch_);
+  }
+}
+
 bool MirtekComponent::do_poll_(PollResult &result) {
   result = PollResult{};
+  result.channel = this->scan_ch_;
   uint32_t start = millis();
   uint8_t ok_count = 0;
 
@@ -746,6 +803,8 @@ void MirtekComponent::publish_(const PollResult &r) {
       s->publish_state(NAN);
   };
 
+  pub(this->channel_, (float) r.channel);
+
   if (!r.online) {
     for (sensor::Sensor *s : {this->total_energy_, this->tariff1_, this->tariff2_, this->active_power_,
                               this->reactive_power_, this->frequency_, this->cos_phi_, this->voltage_l1_,
@@ -869,43 +928,44 @@ void MirtekComponent::task_trampoline_(void *arg) {
 }
 
 
-/* Каналы, на которых работает сеть Миртек: сетка пульта ±1 канал
-   (фильтр CC1101 шириной ~80 кГц захватывает соседний канал). */
-static const uint8_t SCAN_CH[] = {
-    12, 13, 14, 20, 21, 22, 27, 28, 29,
-    103, 104, 105, 115, 116, 117, 134, 135, 136,
-    149, 150, 151, 173, 174, 175, 189, 190, 191,
-    206, 207, 208, 228, 229, 230, 231, 232, 233,
-    235, 236, 237, 241, 242, 243, 245, 246, 247,
-};
-
 void MirtekComponent::task_loop_() {
   while (true) {
     if (this->poll_requested_.exchange(false)) {
       PollResult result;
+      result.channel = this->scan_ch_;
 
-      /* автопоиск канала: идём по таблице каналов сети Миртек */
       if (!this->scan_locked_) {
-        this->scan_ch_ = SCAN_CH[this->scan_idx_];
+        /* быстрый проход по сетке: короткий пинг 0x01 вместо полного опроса */
         this->write_reg_(0x0A, this->scan_ch_);
-      }
-
-      this->do_poll_(result);
-
-      if (!this->scan_locked_) {
-        if (result.online) {
+        if (this->probe_channel_()) {
           this->scan_locked_ = true;
           ESP_LOGI(TAG, "канал найден: %u", this->scan_ch_);
+          this->save_channel_();
         } else {
-          this->scan_idx_ = (uint8_t) ((this->scan_idx_ + 1) % sizeof(SCAN_CH));
+          result.channel = this->scan_ch_;
+          result.last_error = this->last_rx_error_;
+          ESP_LOGD(TAG, "канал %u: нет ответа", this->scan_ch_);
+          this->scan_idx_ = (uint8_t) ((this->scan_idx_ + 1) % SCAN_CH_COUNT);
+          this->scan_ch_ = SCAN_CH[this->scan_idx_];
+          if (this->queue_ != nullptr)
+            xQueueOverwrite(this->queue_, &result);
+          this->poll_requested_ = true;
         }
       }
-      if (this->queue_ != nullptr)
-        xQueueOverwrite(this->queue_, &result);
 
-      /* пока канал не найден — не ждём интервала, идём по каналам подряд */
-      if (!this->scan_locked_)
-        this->poll_requested_ = true;
+      if (this->scan_locked_) {
+        this->write_reg_(0x0A, this->scan_ch_);
+        this->do_poll_(result);
+        result.channel = this->scan_ch_;
+        if (!result.online) {
+          ESP_LOGW(TAG, "Нет ответа на канале %u — запускаю поиск", this->scan_ch_);
+          this->scan_locked_ = false;
+        }
+        if (this->queue_ != nullptr)
+          xQueueOverwrite(this->queue_, &result);
+        if (!this->scan_locked_)
+          this->poll_requested_ = true;
+      }
     }
     vTaskDelay(pdMS_TO_TICKS(50));
   }
