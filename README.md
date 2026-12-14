@@ -20,9 +20,9 @@ esphome/
 wifi_ssid: "ВАШ_WIFI"
 wifi_password: "ВАШ_ПАРОЛЬ"
 mirtek_sn: "12345"        # номер счётчика
+api_key: "ВАШ_API_KEY"    # ключ API (base64, 32 байта)
+ota_password: "ВАШ_OTA_ПАРОЛЬ"
 ```
-
-`api_key` и `ota_password` уже сгенерированы, можно оставить.
 
 ## Запуск
 
