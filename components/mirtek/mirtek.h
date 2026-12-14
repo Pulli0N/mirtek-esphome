@@ -189,6 +189,7 @@ class MirtekComponent : public PollingComponent,
   uint32_t poll_gap_{1000};
   uint8_t retries_{2};
   uint8_t scan_ch_{20};      // текущий канал при автопоиске
+  uint8_t scan_idx_{3};      // позиция в таблице каналов (3 = канал 20)
   bool scan_locked_{false}; // канал найден — сканирование остановлено
 
   bool radio_ok_{false};

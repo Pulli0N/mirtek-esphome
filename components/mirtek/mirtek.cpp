@@ -868,14 +868,27 @@ void MirtekComponent::task_trampoline_(void *arg) {
   static_cast<MirtekComponent *>(arg)->task_loop_();
 }
 
+
+/* Каналы, на которых работает сеть Миртек: сетка пульта ±1 канал
+   (фильтр CC1101 шириной ~80 кГц захватывает соседний канал). */
+static const uint8_t SCAN_CH[] = {
+    12, 13, 14, 20, 21, 22, 27, 28, 29,
+    103, 104, 105, 115, 116, 117, 134, 135, 136,
+    149, 150, 151, 173, 174, 175, 189, 190, 191,
+    206, 207, 208, 228, 229, 230, 231, 232, 233,
+    235, 236, 237, 241, 242, 243, 245, 246, 247,
+};
+
 void MirtekComponent::task_loop_() {
   while (true) {
     if (this->poll_requested_.exchange(false)) {
       PollResult result;
 
-      /* автопоиск канала: пока не найден — перебираем CHANNR */
-      if (!this->scan_locked_)
+      /* автопоиск канала: идём по таблице каналов сети Миртек */
+      if (!this->scan_locked_) {
+        this->scan_ch_ = SCAN_CH[this->scan_idx_];
         this->write_reg_(0x0A, this->scan_ch_);
+      }
 
       this->do_poll_(result);
 
@@ -884,7 +897,7 @@ void MirtekComponent::task_loop_() {
           this->scan_locked_ = true;
           ESP_LOGI(TAG, "канал найден: %u", this->scan_ch_);
         } else {
-          this->scan_ch_++;
+          this->scan_idx_ = (uint8_t) ((this->scan_idx_ + 1) % sizeof(SCAN_CH));
         }
       }
       if (this->queue_ != nullptr)
