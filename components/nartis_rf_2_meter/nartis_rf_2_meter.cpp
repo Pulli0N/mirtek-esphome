@@ -65,8 +65,7 @@ void NartisRf2MeterComponent::setup() {
     ESP_LOGW(TAG, "No sensors configured - nothing will be polled");
   }
 
-  ESP_LOGI(TAG, "%s ready at %.3f MHz (meter %s)", this->radio_->radio_name(), this->rf_frequency_hz_ / 1e6f,
-           this->address_);
+  ESP_LOGI(TAG, "%s ready at %.3f MHz", this->radio_->radio_name(), this->rf_frequency_hz_ / 1e6f);
   this->set_state_(State::STATE_IDLE);
 }
 
@@ -296,7 +295,7 @@ void NartisRf2MeterComponent::report_silent_() {
 
 void NartisRf2MeterComponent::dump_config() {
   ESP_LOGCONFIG(TAG, "Nartis RF-2 meter:");
-  ESP_LOGCONFIG(TAG, "  Meter address: %s", this->address_);
+  ESP_LOGCONFIG(TAG, "  Meter address: %s", this->address_ != nullptr ? "<hidden>" : "<not set>");
   ESP_LOGCONFIG(TAG, "  Frequency: %.3f MHz%s", this->rf_frequency_hz_ / 1e6f,
                 (this->frequency_override_ != 0) ? LOG_STR_LITERAL(" (override)")
                                                  : LOG_STR_LITERAL(" (derived from address)"));

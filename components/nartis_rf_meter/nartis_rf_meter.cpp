@@ -73,11 +73,6 @@ void NartisRfMeterComponent::setup_continue_() {
   set_state_(State::IDLE);
 
   ESP_LOGI(TAG, "Nartis RF Meter ready. %d sensor(s) registered.", (int) sensors_.size());
-  char hex_buf[format_hex_pretty_size(AES_KEY_SIZE)];
-  ESP_LOGI(TAG, "AES key: %s", format_hex_pretty_to(hex_buf, aes_key_, AES_KEY_SIZE, '.'));
-  uint8_t addr_bytes[8];
-  address_.to_bytes(addr_bytes);
-  ESP_LOGI(TAG, "RF address (8 bytes): %s", format_hex_pretty_to(hex_buf, addr_bytes, ADDR_SIZE, '.'));
 }
 
 void NartisRfMeterComponent::start_cycle_() {
