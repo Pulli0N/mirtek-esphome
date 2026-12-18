@@ -1,0 +1,186 @@
+# Вариант ESPHome для счётчика Нартис RF433-2 (443 МГц, Д101-2).
+# Прошивать только выбранный конфиг: этот файл или mirtek.yaml / nartis-rf433.yaml.
+substitutions:
+  name: mirtek-gw
+  friendly_name: "Mirtek"
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  min_version: "2024.6.0"
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+  level: INFO
+  baud_rate: 115200
+
+api:
+  encryption:
+    key: !secret api_key
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  power_save_mode: light
+  output_power: 10dB
+  ap:
+    ssid: "${name} fallback"
+    password: "12345678"
+
+captive_portal:
+
+web_server:
+  port: 80
+
+external_components:
+  - source:
+      type: local
+      path: components
+    components: [nartis_rf_2_meter]
+
+nartis_rf_2_meter:
+  id: nartis
+  # В secrets.yaml: nartis_sn: "012345678901" (12 цифр с шильдика)
+  address: !secret nartis_sn
+  radio:
+    type: cc1101
+    pin_sclk: GPIO18
+    pin_miso: GPIO19
+    pin_mosi: GPIO23
+    pin_cs: GPIO5
+    pin_gdo0: GPIO22          # необязателен
+    # rx_offset: 0Hz           # подстройка приёма; частота считается из address
+  update_interval: 300s
+  rssi:
+    name: "RSSI"
+    entity_category: diagnostic
+  sources:
+    - list_2
+    - fix_2
+
+sensor:
+  - platform: nartis_rf_2_meter
+    name: "Сумма"
+    tag: 0x00
+    unit_of_measurement: kWh
+    accuracy_decimals: 3
+    device_class: energy
+    state_class: total_increasing
+  - platform: nartis_rf_2_meter
+    name: "Тариф 1"
+    tag: 0x01
+    unit_of_measurement: kWh
+    accuracy_decimals: 3
+    device_class: energy
+    state_class: total_increasing
+  - platform: nartis_rf_2_meter
+    name: "Тариф 2"
+    tag: 0x02
+    unit_of_measurement: kWh
+    accuracy_decimals: 3
+    device_class: energy
+    state_class: total_increasing
+  - platform: nartis_rf_2_meter
+    name: "Напряжение L1"
+    tag: 0x15
+    unit_of_measurement: V
+    accuracy_decimals: 1
+    device_class: voltage
+    state_class: measurement
+  - platform: nartis_rf_2_meter
+    name: "Напряжение L2"
+    tag: 0x16
+    unit_of_measurement: V
+    accuracy_decimals: 1
+    device_class: voltage
+    state_class: measurement
+  - platform: nartis_rf_2_meter
+    name: "Напряжение L3"
+    tag: 0x17
+    unit_of_measurement: V
+    accuracy_decimals: 1
+    device_class: voltage
+    state_class: measurement
+  - platform: nartis_rf_2_meter
+    name: "Ток L1"
+    tag: 0x1C
+    unit_of_measurement: A
+    accuracy_decimals: 2
+    device_class: current
+    state_class: measurement
+  - platform: nartis_rf_2_meter
+    name: "Ток L2"
+    tag: 0x1D
+    unit_of_measurement: A
+    accuracy_decimals: 2
+    device_class: current
+    state_class: measurement
+  - platform: nartis_rf_2_meter
+    name: "Ток L3"
+    tag: 0x1E
+    unit_of_measurement: A
+    accuracy_decimals: 2
+    device_class: current
+    state_class: measurement
+  - platform: nartis_rf_2_meter
+    name: "Активная мощность"
+    tag: 0x20
+    unit_of_measurement: W
+    accuracy_decimals: 0
+    device_class: power
+    state_class: measurement
+  - platform: nartis_rf_2_meter
+    name: "Реактивная мощность"
+    tag: 0x24
+    unit_of_measurement: var
+    accuracy_decimals: 0
+    device_class: reactive_power
+    state_class: measurement
+  - platform: nartis_rf_2_meter
+    name: "Частота"
+    tag: 0x28
+    unit_of_measurement: Hz
+    accuracy_decimals: 2
+    device_class: frequency
+    state_class: measurement
+  - platform: nartis_rf_2_meter
+    name: "Температура счётчика"
+    tag: 0x2A
+    unit_of_measurement: °C
+    accuracy_decimals: 0
+    device_class: temperature
+    state_class: measurement
+  # Резерв для однофазного исполнения.
+  - platform: nartis_rf_2_meter
+    name: "Напряжение (1ф)"
+    tag: 0x14
+    unit_of_measurement: V
+    accuracy_decimals: 1
+    device_class: voltage
+    state_class: measurement
+  - platform: nartis_rf_2_meter
+    name: "Ток (1ф)"
+    tag: 0x1B
+    unit_of_measurement: A
+    accuracy_decimals: 2
+    device_class: current
+    state_class: measurement
+
+text_sensor:
+  - platform: nartis_rf_2_meter
+    name: "Время счётчика"
+    tag: 0x29
+    entity_category: diagnostic
+
+binary_sensor:
+  - platform: nartis_rf_2_meter
+    name: "Связь со счётчиком"
+    device_class: connectivity

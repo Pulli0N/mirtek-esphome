@@ -1,0 +1,216 @@
+# Вариант ESPHome для счётчика Нартис старого радиоканала RF433 (433 МГц).
+# Прошивать только выбранный конфиг: этот файл или mirtek.yaml / nartis-rf433-2.yaml.
+substitutions:
+  name: mirtek-gw
+  friendly_name: "Mirtek"
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  min_version: "2024.6.0"
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+  level: INFO
+  baud_rate: 115200
+
+api:
+  encryption:
+    key: !secret api_key
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  power_save_mode: light
+  output_power: 10dB
+  ap:
+    ssid: "${name} fallback"
+    password: "12345678"
+
+captive_portal:
+
+web_server:
+  port: 80
+
+external_components:
+  - source:
+      type: local
+      path: components
+    components: [nartis_rf_meter]
+
+nartis_rf_meter:
+  id: nartis
+  radio:
+    type: cc1101
+    pin_sclk: GPIO18
+    pin_miso: GPIO19
+    pin_mosi: GPIO23
+    pin_cs: GPIO5
+    pin_gdo0: GPIO22          # необязателен
+    # freq_offset: 14282Hz    # подбирается по логу: "suggest freq_offset" только с валидного кадра
+  # В secrets.yaml: nartis_sn: "012345678901" (12 цифр с шильдика)
+  meter_serial: !secret nartis_sn
+  batch_size: 10
+  update_interval: 300s
+
+sensor:
+  - platform: nartis_rf_meter
+    name: "Сумма"
+    obis_code: "1.0.1.8.0.255"
+    unit_of_measurement: kWh
+    accuracy_decimals: 2
+    device_class: energy
+    state_class: total_increasing
+    filters:
+      - multiply: 0.001
+  - platform: nartis_rf_meter
+    name: "Тариф 1"
+    obis_code: "1.0.1.8.1.255"
+    unit_of_measurement: kWh
+    accuracy_decimals: 2
+    device_class: energy
+    state_class: total_increasing
+    filters:
+      - multiply: 0.001
+  - platform: nartis_rf_meter
+    name: "Тариф 2"
+    obis_code: "1.0.1.8.2.255"
+    unit_of_measurement: kWh
+    accuracy_decimals: 2
+    device_class: energy
+    state_class: total_increasing
+    filters:
+      - multiply: 0.001
+  - platform: nartis_rf_meter
+    name: "Активная мощность"
+    obis_code: "1.0.1.7.0.255"
+    unit_of_measurement: W
+    accuracy_decimals: 0
+    device_class: power
+    state_class: measurement
+  - platform: nartis_rf_meter
+    name: "Реактивная мощность"
+    obis_code: "1.0.3.7.0.255"
+    unit_of_measurement: var
+    accuracy_decimals: 0
+    device_class: reactive_power
+    state_class: measurement
+  - platform: nartis_rf_meter
+    name: "Частота"
+    obis_code: "1.0.14.7.0.255"
+    unit_of_measurement: Hz
+    accuracy_decimals: 2
+    device_class: frequency
+    state_class: measurement
+    filters:
+      - multiply: 0.01
+  - platform: nartis_rf_meter
+    name: "Cos φ"
+    obis_code: "1.0.13.7.0.255"
+    unit_of_measurement: ""
+    accuracy_decimals: 3
+    device_class: power_factor
+    state_class: measurement
+    filters:
+      - multiply: 0.001
+  - platform: nartis_rf_meter
+    name: "Напряжение L1"
+    obis_code: "1.0.32.7.0.255"
+    unit_of_measurement: V
+    accuracy_decimals: 1
+    device_class: voltage
+    state_class: measurement
+    filters:
+      - multiply: 0.1
+  - platform: nartis_rf_meter
+    name: "Напряжение L2"
+    obis_code: "1.0.52.7.0.255"
+    unit_of_measurement: V
+    accuracy_decimals: 1
+    device_class: voltage
+    state_class: measurement
+    filters:
+      - multiply: 0.1
+  - platform: nartis_rf_meter
+    name: "Напряжение L3"
+    obis_code: "1.0.72.7.0.255"
+    unit_of_measurement: V
+    accuracy_decimals: 1
+    device_class: voltage
+    state_class: measurement
+    filters:
+      - multiply: 0.1
+  - platform: nartis_rf_meter
+    name: "Ток L1"
+    obis_code: "1.0.31.7.0.255"
+    unit_of_measurement: A
+    accuracy_decimals: 3
+    device_class: current
+    state_class: measurement
+    filters:
+      - multiply: 0.001
+  - platform: nartis_rf_meter
+    name: "Ток L2"
+    obis_code: "1.0.51.7.0.255"
+    unit_of_measurement: A
+    accuracy_decimals: 3
+    device_class: current
+    state_class: measurement
+    filters:
+      - multiply: 0.001
+  - platform: nartis_rf_meter
+    name: "Ток L3"
+    obis_code: "1.0.71.7.0.255"
+    unit_of_measurement: A
+    accuracy_decimals: 3
+    device_class: current
+    state_class: measurement
+    filters:
+      - multiply: 0.001
+  - platform: nartis_rf_meter
+    name: "Температура счётчика"
+    obis_code: "0.0.96.9.0.255"
+    unit_of_measurement: °C
+    accuracy_decimals: 0
+    device_class: temperature
+    state_class: measurement
+    filters:
+      - multiply: 0.1
+  # Резерв для однофазного исполнения (если фазные L1 не придут).
+  - platform: nartis_rf_meter
+    name: "Напряжение (1ф)"
+    obis_code: "1.0.12.7.0.255"
+    unit_of_measurement: V
+    accuracy_decimals: 1
+    device_class: voltage
+    state_class: measurement
+    filters:
+      - multiply: 0.1
+  - platform: nartis_rf_meter
+    name: "Ток (1ф)"
+    obis_code: "1.0.11.7.0.255"
+    unit_of_measurement: A
+    accuracy_decimals: 3
+    device_class: current
+    state_class: measurement
+    filters:
+      - multiply: 0.001
+
+text_sensor:
+  - platform: nartis_rf_meter
+    name: "Время счётчика"
+    obis_code: "0.0.1.0.0.255"
+    obis_class: 8
+    entity_category: diagnostic
+
+button:
+  - platform: nartis_rf_meter
+    name: "Повторное сопряжение"
