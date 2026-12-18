@@ -165,9 +165,15 @@ nartis_sn: "012345678901"
 ```
 
 Компоненты `components/nartis_rf_meter` и `components/nartis_rf_2_meter` — это
-MIT-проекты latonita (`esphome-nartis-rf-meter`, `esphome-nartis-rf-2-meter`),
-тексты лицензий в `LICENSES/`. Пины радио те же: SCLK GPIO18, MISO GPIO19,
-MOSI GPIO23, CS GPIO5, GDO0 GPIO22 (необязателен).
+MIT-проекты latonita:
+
+- [esphome-nartis-rf-meter](https://github.com/latonita/esphome-nartis-rf-meter) — Нартис RF433 (433 МГц, старый);
+- [esphome-nartis-rf-2-meter](https://github.com/latonita/esphome-nartis-rf-2-meter) — Нартис RF433-2 (443 МГц).
+
+Огромная благодарность Антону Викторову ([latonita](https://github.com/latonita))
+за открытый код! Тексты лицензий в [`LICENSES/`](LICENSES/).
+Пины радио те же: SCLK GPIO18, MISO GPIO19, MOSI GPIO23, CS GPIO5, GDO0 GPIO22
+(необязателен).
 
 Для старого RF433 на нашем модуле понадобилась поправка частоты
 `radio.freq_offset` примерно `+14282Hz` (значение индивидуально для модуля;
