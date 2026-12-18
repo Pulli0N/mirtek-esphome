@@ -2,7 +2,7 @@
 # Прошивать только выбранный конфиг: этот файл или mirtek.yaml / nartis-rf433-2.yaml.
 substitutions:
   name: mirtek-gw
-  friendly_name: "Mirtek"
+  friendly_name: "Nartis"
 
 esphome:
   name: ${name}
